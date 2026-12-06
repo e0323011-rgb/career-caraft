@@ -12,3 +12,4 @@ sentence-transformers
 numpy
 requests
 pymupdf
+google-genai

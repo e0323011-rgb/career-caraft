@@ -1,6 +1,9 @@
 import requests
 import logging
 import os
+import json
+from google import genai
+from google.genai import types
 
 logger = logging.getLogger(__name__)
 
@@ -16,13 +19,22 @@ class LLMClient:
         model_name: str = "gemma2:2b",
         base_url: str = None,
     ):
-        self.model_name = model_name
+        self.api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+        self.gemini_client = genai.Client(api_key=self.api_key) if self.api_key else None
+        self.model_name = (
+            os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+            if self.gemini_client
+            else model_name
+        )
         self.base_url = (base_url or os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")).rstrip("/")
         self.generate_url = f"{self.base_url}/api/generate"
 
     # -----------------------------------------------------
 
     def test_connection(self) -> bool:
+        if self.gemini_client:
+            return True
+
         try:
             resp = requests.get(f"{self.base_url}/api/tags", timeout=5)
             if resp.status_code != 200:
@@ -45,6 +57,21 @@ class LLMClient:
         Generate plain English text from the LLM.
         NEVER expects JSON.
         """
+
+        if self.gemini_client:
+            try:
+                response = self.gemini_client.models.generate_content(
+                    model=self.model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        temperature=temperature,
+                        max_output_tokens=max_tokens,
+                    ),
+                )
+                return (response.text or "").strip()
+            except Exception as e:
+                logger.error("Gemini generation failed: %s", e)
+                raise RuntimeError("LLM generation failed") from e
 
         payload = {
             "model": self.model_name,
@@ -72,3 +99,27 @@ class LLMClient:
         except Exception as e:
             logger.error(f"Ollama generation failed: {e}")
             raise RuntimeError("LLM generation failed")
+
+    def generate_json(
+        self,
+        prompt: str,
+        temperature: float = 0.2,
+        max_tokens: int = 1400,
+    ) -> dict:
+        if not self.gemini_client:
+            raise RuntimeError("Gemini is not configured")
+
+        try:
+            response = self.gemini_client.models.generate_content(
+                model=self.model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=temperature,
+                    max_output_tokens=max_tokens,
+                    response_mime_type="application/json",
+                ),
+            )
+            return json.loads(response.text or "{}")
+        except Exception as e:
+            logger.error("Gemini JSON generation failed: %s", e)
+            raise RuntimeError("AI review generation failed") from e

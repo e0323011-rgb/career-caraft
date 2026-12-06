@@ -1,0 +1,29 @@
+
+
+# Use with: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+services:
+  backend:
+    environment:
+      NODE_ENV: development
+      DEBUG: '*'
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    command: npm run dev
+
+  ml-service:
+    environment:
+      DEBUG: '1'
+    volumes:
+      - ./ml-service:/app
+
+  frontend:
+    environment:
+      NODE_ENV: development
+      NEXT_TELEMETRY_DISABLED: 1
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    command: next dev

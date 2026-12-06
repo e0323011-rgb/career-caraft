@@ -207,7 +207,11 @@ npm run dev
 ### Optional Variables
 - `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET`: Google OAuth
 - `GITHUB_CLIENT_ID` & `GITHUB_CLIENT_SECRET`: GitHub OAuth
+- `GEMINI_API_KEY`: Google AI Studio key for resume coaching and AI cover letters
+- `GEMINI_MODEL`: Gemini model name (default: `gemini-2.5-flash`)
 - `OLLAMA_BASE_URL`: Ollama service URL (default: http://localhost:11434)
+
+Add the Gemini key to the root `.env` file for Docker Compose, then rebuild the ML service with `docker compose up --build ml-service`. For a manually started ML service, set `GEMINI_API_KEY` in its process environment before starting Uvicorn. Never put this key in a `NEXT_PUBLIC_` variable or frontend code.
 
 ### Service URLs
 - Frontend: http://localhost:3000

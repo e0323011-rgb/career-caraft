@@ -93,4 +93,6 @@ class CoverLetterGenerator:
     
     def get_supported_models(self):
         """Get list of supported models."""
+        if self.llm_client.gemini_client:
+            return [self.llm_client.model_name]
         return ["gemma2:2b", "llama2", "mistral"]

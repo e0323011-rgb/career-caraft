@@ -2,8 +2,8 @@ import Link from "next/link";
 
 export default function Home() {
   return (
-    <>
-      <section className="bg-gradient-to-br from-blue-50 via-white to-sky-50 py-20 dark:from-gray-900 dark:via-black dark:to-gray-900">
+    <div className="cc-home-page">
+      <section className="cc-home-intro bg-gradient-to-br from-blue-50 via-white to-sky-50 py-20 dark:from-gray-900 dark:via-black dark:to-gray-900">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
             {/* Logo */}
@@ -21,37 +21,36 @@ export default function Home() {
             </div>
 
             <h1 className="text-4xl font-bold tracking-tight text-gray-900 sm:text-5xl dark:text-white">
-              AI-powered resume insights and job matching
+              Your next career move, with a clearer signal.
             </h1>
             <p className="mt-4 text-lg leading-7 text-gray-600 dark:text-gray-300">
-              CareerCraft helps you refine your resume for ATS, discover the right roles,
-              and craft tailored cover letters — all in one place.
+              Bring your experience and a target role. Gemini helps turn them into a sharper resume, useful feedback, and a more personal application.
             </p>
             <div className="mt-8 flex items-center justify-center gap-3">
               <Link
-                href="/resume-upload"
+                href="/resume-analysis"
                 className="cc-btn-primary inline-flex items-center"
               >
-                Upload Resume
+                Analyze a resume
               </Link>
               <Link
-                href="/about"
+                href="/cover-letter"
                 className="cc-btn-secondary inline-flex items-center"
               >
-                Learn more
+                Build a cover letter
               </Link>
             </div>
           </div>
         </div>
       </section>
-      <section className="py-16">
+      <section className="cc-home-tools py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto mb-10 max-w-2xl text-center">
             <h2 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-white">
-              What you can do with CareerCraft
+              Your career workspace
             </h2>
             <p className="mt-3 text-zinc-600 dark:text-zinc-300">
-              Four tools designed to speed up your job search and sharpen your profile.
+              Resume intelligence, role fit, and application writing in one focused place.
             </p>
           </div>
 
@@ -115,6 +114,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-    </>
+    </div>
   );
 }

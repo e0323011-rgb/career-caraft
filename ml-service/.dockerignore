@@ -1,54 +1,20 @@
-# Python
 __pycache__
 *.pyc
 *.pyo
-*.pyd
-.Python
-env
-pip-log.txt
-pip-delete-this-directory.txt
-.tox
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-*.log
+*.egg-info
+*.egg
 .git
-.mypy_cache
-.pytest_cache
-.hypothesis
-
-# Virtual environments
-venv/
-env/
-ENV/
-
-# IDE
-.vscode
-.idea
-
-# OS
+.gitignore
 .DS_Store
-Thumbs.db
-
-# Environment variables
+*.md
 .env
 .env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# Docker
-Dockerfile
-.dockerignore
-
-# Data files
-*.pkl
-*.joblib
-data/
-models/
-
-# Misc
-README.md
+.vscode
+.idea
+.pytest_cache
+htmlcov
+.coverage
+venv
+env
+dist
+build

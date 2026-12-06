@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
 import { JobMatchCard } from "@/components/JobMatchCard";
+import { ArrowRight, Check, LoaderCircle, Sparkles } from "lucide-react";
 
 const ML_BASE_URL =
   process.env.NEXT_PUBLIC_ML_SERVICE_URL || "http://localhost:8001";
@@ -34,13 +34,37 @@ interface ExtractResponse {
   text: string;
 }
 
+interface AIReview {
+  summary: string;
+  strengths: string[];
+  improvements: {
+    category: string;
+    priority: "high" | "medium" | "low";
+    finding: string;
+    recommendation: string;
+  }[];
+  rewrites: {
+    section: string;
+    original: string;
+    rewrite: string;
+    rationale: string;
+  }[];
+  job_alignment?: {
+    summary: string;
+    matched_requirements: string[];
+    missing_requirements: string[];
+  } | null;
+}
+
 export default function ResumeAnalysisPage() {
-  const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [status, setStatus] = useState<string>("");
   const [error, setError] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [aiReview, setAiReview] = useState<AIReview | null>(null);
+  const [aiReviewError, setAiReviewError] = useState("");
+  const [copiedRewrite, setCopiedRewrite] = useState<number | null>(null);
   const [rawTextPreview, setRawTextPreview] = useState<string>("");
   const [jobDescription, setJobDescription] = useState<string>("");
   const [saveStatus, setSaveStatus] = useState<string>("");
@@ -89,10 +113,22 @@ export default function ResumeAnalysisPage() {
     [analysis],
   );
 
+  const copyRewrite = async (rewrite: string, index: number) => {
+    try {
+      await navigator.clipboard.writeText(rewrite);
+      setCopiedRewrite(index);
+      window.setTimeout(() => setCopiedRewrite(null), 1600);
+    } catch {
+      setAiReviewError("Could not copy the rewrite. Select and copy the text instead.");
+    }
+  };
+
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setError("");
     setStatus("");
     setAnalysis(null);
+    setAiReview(null);
+    setAiReviewError("");
     setRawTextPreview("");
     const selected = event.target.files?.[0];
     if (!selected) return;
@@ -121,6 +157,8 @@ export default function ResumeAnalysisPage() {
     setError("");
     setStatus("Extracting text...");
     setAnalysis(null);
+    setAiReview(null);
+    setAiReviewError("");
     setRawTextPreview("");
 
     try {
@@ -159,9 +197,6 @@ export default function ResumeAnalysisPage() {
 
       const analyzeData: AnalysisResult = await analyzeRes.json();
 
-      setAnalysis(analyzeData);
-      setStatus("Analysis complete");
-
       if (jobDescription.trim().length > 0) {
         setStatus("Matching resume with job description...");
 
@@ -187,6 +222,35 @@ export default function ResumeAnalysisPage() {
           };
         }
       }
+
+      setAnalysis(analyzeData);
+      setStatus("Gemini is preparing your review...");
+
+      try {
+        const reviewRes = await fetch(`${ML_BASE_URL}/resume/ai-review`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: extractData.text,
+            job_description: jobDescription.trim() || null,
+          }),
+        });
+
+        if (!reviewRes.ok) {
+          const body = await reviewRes.json().catch(() => ({}));
+          throw new Error(body.detail || "Gemini could not review this resume.");
+        }
+
+        setAiReview(await reviewRes.json());
+      } catch (reviewError) {
+        setAiReviewError(
+          reviewError instanceof Error
+            ? reviewError.message
+            : "Gemini review is temporarily unavailable.",
+        );
+      }
+
+      setStatus("Analysis complete");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Unexpected error";
       setError(message);
@@ -300,28 +364,27 @@ export default function ResumeAnalysisPage() {
   );
 
   return (
-    <div className="min-h-screen bg-zinc-50 py-10 dark:bg-black">
+    <div className="cc-analysis-page min-h-screen bg-zinc-50 py-10 dark:bg-black">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="mb-8 flex flex-col gap-2">
           <p className="text-sm font-semibold uppercase tracking-wide text-blue-600">
-            Resume Analysis
+            RESUME INTELLIGENCE / GEMINI
           </p>
           <h1 className="text-3xl font-bold text-zinc-900 dark:text-white">
-            Analyze your resume and view ATS insights
+            Make your experience easier to see.
           </h1>
           <p className="text-zinc-600 dark:text-zinc-400">
-            Upload a PDF or DOCX file. We will extract the content, run
-            ATS-style checks, and highlight skills.
+            Get a transparent ATS check, then use Gemini for specific, evidence-based edits. Your resume stays the source of truth.
           </p>
         </div>
 
-        <div className="grid gap-8 lg:grid-cols-3">
+        <div className="cc-analysis-layout grid gap-8 lg:grid-cols-3">
           <div className="lg:col-span-1">
-            <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="cc-analysis-input rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-zinc-800 dark:text-zinc-100 mb-2">
-                    Upload resume
+                    Your resume
                   </label>
                   <input
                     type="file"
@@ -351,7 +414,7 @@ export default function ResumeAnalysisPage() {
                   disabled={isLoading || !file}
                   className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow hover:bg-blue-700 disabled:bg-zinc-300 disabled:text-zinc-500 disabled:shadow-none disabled:cursor-not-allowed dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500 transition-colors"
                 >
-                  {isLoading ? "Analyzing..." : "Analyze Resume"}
+                  {isLoading ? "Analyzing..." : "Review my resume"}
                 </button>
 
                 {status && (
@@ -407,19 +470,19 @@ export default function ResumeAnalysisPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-zinc-800 dark:text-zinc-100 mb-3">
-                    Job Description (optional but recommended)
+                    Target job description <span className="font-normal text-zinc-500">(optional)</span>
                   </label>
 
                   <textarea
                     value={jobDescription}
                     onChange={(e) => setJobDescription(e.target.value)}
-                    placeholder="Paste the job description here..."
+                    placeholder="Paste a role description to get a tailored fit review..."
                     rows={6}
                     className="w-full rounded-lg border border-zinc-300 bg-white px-4 py-3 text-sm text-zinc-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                   />
 
                   <p className="mt-1 text-xs text-zinc-500">
-                    Used to compute resume ↔ job match insights.
+                    Gemini compares requirements without suggesting claims you cannot support.
                   </p>
                 </div>
               </div>
@@ -435,7 +498,7 @@ export default function ResumeAnalysisPage() {
                       ATS Score
                     </p>
                     <h2 className="text-xl font-semibold text-zinc-900 dark:text-white">
-                      Application Tracking Insights
+                      Your baseline
                     </h2>
                   </div>
                   <div className="rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">
@@ -494,6 +557,87 @@ export default function ResumeAnalysisPage() {
                 </div>
                 {isLoading ? renderLoading() : renderFeedback()}
               </div>
+
+              <section className="cc-ai-review" aria-live="polite">
+                <div className="cc-ai-review-heading">
+                  <span className="cc-ai-mark"><Sparkles size={16} aria-hidden="true" /></span>
+                  <div>
+                    <p className="cc-kicker">GEMINI CAREER COACH</p>
+                    <h2>Make the strongest parts unmistakable.</h2>
+
+                  </div>
+                </div>
+
+                {isLoading && status.includes("Gemini") && (
+                  <p className="cc-ai-state"><LoaderCircle className="animate-spin" size={17} /> Preparing grounded suggestions from your resume...</p>
+                )}
+                {aiReviewError && (
+                  <div className="cc-ai-notice" role="status">
+                    <p>{aiReviewError}</p>
+                    {aiReviewError.includes("GEMINI_API_KEY") && <p>Set the key for the ML service, then restart it. The ATS review above still works without Gemini.</p>}
+                  </div>
+                )}
+                {aiReview && (
+                  <>
+                    <p className="cc-ai-summary">{aiReview.summary}</p>
+                    <div className="cc-ai-columns">
+                      <div>
+                        <h3>What is already working</h3>
+                        <ul className="cc-ai-list">
+                          {aiReview.strengths.map((strength, index) => <li key={index}><Check size={15} />{strength}</li>)}
+                        </ul>
+                      </div>
+                      <div>
+                        <h3>Highest-impact improvements</h3>
+                        <ul className="cc-ai-improvements">
+                          {aiReview.improvements.map((item, index) => (
+                            <li key={`${item.category}-${index}`}>
+                              <span className={`cc-priority cc-priority-${item.priority}`}>{item.priority}</span>
+                              <div><strong>{item.finding}</strong><p>{item.recommendation}</p></div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+
+                    {!!aiReview.rewrites.length && (
+                      <div className="cc-rewrites">
+                        <div className="cc-section-heading"><h3>Rewrite ideas</h3><span>Review before using</span></div>
+                        {aiReview.rewrites.map((item, index) => (
+                          <article className="cc-rewrite" key={`${item.section}-${index}`}>
+                            <div className="cc-rewrite-label">{item.section}</div>
+                            <div className="cc-rewrite-compare">
+                              <div><span>Current</span><p>{item.original}</p></div>
+                              <div><span>Suggested</span><p>{item.rewrite}</p></div>
+                            </div>
+                            <div className="cc-rewrite-footer">
+                              <p>{item.rationale}</p>
+                              <button type="button" title="Copy rewrite" onClick={() => void copyRewrite(item.rewrite, index)}>
+                                {copiedRewrite === index ? <><Check size={14} /> Copied</> : <>Copy rewrite <ArrowRight size={14} /></>}
+                              </button>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+
+                    {aiReview.job_alignment && (
+                      <div className="cc-job-alignment">
+                        <h3>Role alignment</h3>
+                        <p>{aiReview.job_alignment.summary}</p>
+                        <div className="cc-alignment-columns">
+                          <div><span>Already supported</span><p>{aiReview.job_alignment.matched_requirements.join(" · ") || "No direct matches identified yet."}</p></div>
+                          <div><span>Consider addressing</span><p>{aiReview.job_alignment.missing_requirements.join(" · ") || "No major gaps identified."}</p></div>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {!isLoading && !aiReview && !aiReviewError && (
+                  <p className="cc-ai-empty">Run a resume review to see strengths, prioritized edits, and truthful bullet rewrites here.</p>
+                )}
+              </section>
 
               {/* Save Resume Button & Dialog */}
               {!isLoading && analysis && file && (

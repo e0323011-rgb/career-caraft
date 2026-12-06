@@ -1,21 +1,47 @@
-version: '3.8'
+
 
 services:
   # MongoDB Database
   mongodb:
-    image: mongo:7.0
+    image: mongo:8.0
     container_name: careercraft-mongodb
     restart: unless-stopped
     ports:
       - "27017:27017"
     environment:
       MONGO_INITDB_ROOT_USERNAME: admin
-      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_PASSWORD:-password}
       MONGO_INITDB_DATABASE: careercraft
     volumes:
       - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
     networks:
       - careercraft-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    command: --auth
+
+  # Redis Cache
+  redis:
+    image: redis:7.2
+    container_name: careercraft-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - careercraft-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: redis-server --appendonly yes
 
   # Backend Service
   backend:
@@ -27,44 +53,38 @@ services:
     ports:
       - "5000:5000"
     environment:
-      NODE_ENV: production
-      MONGODB_URI: mongodb://admin:password@mongodb:27017/careercraft?authSource=admin
+      NODE_ENV: ${NODE_ENV:-production}
+      MONGODB_URI: mongodb://admin:${MONGODB_PASSWORD:-password}@mongodb:27017/careercraft?authSource=admin
       PORT: 5000
-      CLIENT_URL: http://localhost:3000
-      SERVER_URL: http://localhost:5000
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
+      SERVER_URL: ${SERVER_URL:-http://localhost:5000}
       ML_SERVICE_URL: http://ml-service:8001
-      # Add your environment variables here or use .env file
-      # CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
-      # CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}
-      # CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET}
-      # JWT_SECRET: ${JWT_SECRET}
-  # Redis Service
-  redis:
-    image: redis:7.2
-    container_name: careercraft-redis
-    restart: unless-stopped
-    ports:
-      - "6379:6379"
-    environment:
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      # REDIS_PASSWORD: yourpassword # Uncomment if using password
-    networks:
-      - careercraft-network
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      # REDIS_PASSWORD: yourpassword # Uncomment if using password
-      # GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
-      # GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
-      # GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
-      # GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET}
+      JWT_SECRET: ${JWT_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - careercraft-network
     volumes:
       - ./backend:/app
       - /app/node_modules
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:5000/api/health', (res) => { process.exit(res.statusCode === 200 ? 0 : 1) })"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   # ML Service
   ml-service:
@@ -76,12 +96,24 @@ services:
     ports:
       - "8001:8001"
     environment:
-      OLLAMA_BASE_URL: http://localhost:11434
-      CORS_ALLOW_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://localhost:11434}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      PYTHONUNBUFFERED: 1
+    depends_on:
+      - mongodb
     networks:
       - careercraft-network
     volumes:
       - ./ml-service:/app
+      - ml_cache:/home/appuser/.cache
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/docs"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   # Frontend Service
   frontend:
@@ -93,21 +125,36 @@ services:
     ports:
       - "3000:3000"
     environment:
-      NODE_ENV: production
-      NEXT_PUBLIC_API_URL: http://localhost:5000
-      NEXT_PUBLIC_ML_SERVICE_URL: http://localhost:8001
+      NODE_ENV: ${NODE_ENV:-production}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5000}
+      NEXT_PUBLIC_ML_SERVICE_URL: ${NEXT_PUBLIC_ML_SERVICE_URL:-http://localhost:8001}
+      PORT: 3000
     depends_on:
-      - backend
-      - ml-service
+      backend:
+        condition: service_healthy
+      ml-service:
+        condition: service_healthy
     networks:
       - careercraft-network
     volumes:
       - ./frontend:/app
       - /app/node_modules
       - /app/.next
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
 volumes:
   mongodb_data:
+    driver: local
+  mongodb_config:
+    driver: local
+  redis_data:
+    driver: local
+  ml_cache:
     driver: local
 
 networks:

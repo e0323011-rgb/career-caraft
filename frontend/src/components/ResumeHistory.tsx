@@ -319,7 +319,11 @@ export default function ResumeHistory() {
           {sortedResumes.map((r) => (
             <ResumeCard
               key={r.id}
-              resume={{ ...r, _id: r.id }}
+              resume={{
+                ...r,
+                _id: r.id,
+                uploadedAt: r.uploadedAt || r.created_at || "",
+              }}
               isBest={bestResumeId === r.id}
             />
           ))}
